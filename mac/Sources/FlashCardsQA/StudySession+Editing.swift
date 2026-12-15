@@ -4,11 +4,12 @@ import Foundation
 /// A change to the workbook from the question list or the main page.
 enum EditOp: Sendable {
     case update(Card, question: String, answer: String)
-    case add(sheet: SheetInfo, question: String, answer: String)
+    /// `at`: the Excel row to insert at (rows below move down); nil adds at the end.
+    case add(sheet: SheetInfo, question: String, answer: String, at: Int?)
     /// Moves rows of one sheet: the content of `rows[i]` goes to the i-th smallest row.
     case reorder(sheetPath: String, rows: [Int])
     case delete(Card)
-    case addDivider(sheet: SheetInfo, title: String)
+    case addDivider(sheet: SheetInfo, title: String, at: Int?)
     case renameDivider(SectionDivider, sheet: SheetInfo, title: String)
     case deleteDivider(SectionDivider, sheet: SheetInfo)
     case addCategory(name: String)
@@ -105,19 +106,27 @@ extension StudySession {
             guard let sheet = card.sheetPath else { throw WorkbookWriterError.sheetNotFound(card.sourceSheet) }
             try WorkbookWriter.setCells(url, sheetPath: sheet, row: card.excelRow,
                                         cells: [card.questionColumn: q, card.answerColumn: a], backupFolder: backups)
-        case .add(let sheet, let q, let a):
+        case .add(let sheet, let q, let a, let row):
             guard let path = sheet.path else { throw WorkbookWriterError.sheetNotFound(sheet.name) }
-            try WorkbookWriter.appendRow(url, sheetPath: path,
-                                         cells: [sheet.questionColumn: q, sheet.answerColumn: a], backupFolder: backups)
+            let cells = [sheet.questionColumn: q, sheet.answerColumn: a]
+            if let row {
+                try WorkbookWriter.insertRow(url, sheetPath: path, at: row, cells: cells, backupFolder: backups)
+            } else {
+                try WorkbookWriter.appendRow(url, sheetPath: path, cells: cells, backupFolder: backups)
+            }
         case .reorder(let path, let rows):
             try WorkbookWriter.reorderRows(url, sheetPath: path, order: rows, backupFolder: backups)
         case .delete(let card):
             guard let sheet = card.sheetPath else { throw WorkbookWriterError.sheetNotFound(card.sourceSheet) }
             try WorkbookWriter.deleteRow(url, sheetPath: sheet, row: card.excelRow, backupFolder: backups)
-        case .addDivider(let sheet, let title):
+        case .addDivider(let sheet, let title, let row):
             guard let path = sheet.path else { throw WorkbookWriterError.sheetNotFound(sheet.name) }
-            try WorkbookWriter.appendRow(url, sheetPath: path,
-                                         cells: [sheet.questionColumn: SectionDivider.cellText(title)], backupFolder: backups)
+            let cells = [sheet.questionColumn: SectionDivider.cellText(title)]
+            if let row {
+                try WorkbookWriter.insertRow(url, sheetPath: path, at: row, cells: cells, backupFolder: backups)
+            } else {
+                try WorkbookWriter.appendRow(url, sheetPath: path, cells: cells, backupFolder: backups)
+            }
         case .renameDivider(let divider, let sheet, let title):
             guard let path = sheet.path else { throw WorkbookWriterError.sheetNotFound(sheet.name) }
             try WorkbookWriter.setCells(url, sheetPath: path, row: divider.excelRow,

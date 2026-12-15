@@ -214,9 +214,10 @@ Select a category, then expand **Questions (N)** below Study / Start Practice. I
 
 - **Reorder:** drag ≡ onto another row. The rows move in Excel, together with any extra columns.
 - **View and edit:** select a question to see its answer, then **✏️ Edit**. The answer editor has **Bold** (⌘B), **bulleted list** and **numbered list** buttons. It saves automatically about 1.5 seconds after you stop typing.
-- **Add:** **＋ Add question** adds a row at the end of that category's sheet.
+- **Add:** **＋ Add question** adds a row at the end of that category's sheet. Type the question and press **Return** to save it: the form stays open for the next one, and you can add the answer later. **＋ Add to …** (⌘Return) saves the question with its answer and closes the form.
+- **Insert in between:** right-click any question or divider (or use **＋ Insert** on an open question, or a divider's ⋯ menu) and choose **Insert question above/below** or **Insert divider above/below**. The rows below move down in the sheet. When you insert questions this way, each Return saves one and the next goes right below it.
 - **Delete:** **🗑 Delete** asks for confirmation, then removes the row with no gap left behind.
-- **Section dividers:** **＋ Divider** (next to **＋ Add question**) adds a divider such as "Arrays" or "Linked Lists" to group the questions you learn together.
+- **Section dividers:** **＋ Divider** (next to **＋ Add question**) adds a divider such as "Arrays" or "Linked Lists" at the end, to group the questions you learn together. **Insert divider** puts one exactly where you want it.
   - **Rename:** double-click a divider, then press Return.
   - **Move:** drag its ≡ handle anywhere between questions.
   - **Delete:** use the ⋯ menu.

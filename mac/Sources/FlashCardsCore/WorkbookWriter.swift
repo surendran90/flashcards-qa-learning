@@ -84,6 +84,14 @@ public enum WorkbookWriter {
         return newRow
     }
 
+    /// Inserts a row at `row`, moving that row and every row below it down by one.
+    public static func insertRow(_ url: URL, sheetPath: String, at row: Int, cells: [Int: String], backupFolder: URL?) throws {
+        try modifySheet(url, sheetPath: sheetPath, backupFolder: backupFolder) { sheet in
+            sheet.insertRow(row)
+            for (col, text) in cells.sorted(by: { $0.key < $1.key }) { sheet.setCell(row: row, col: col, text: text) }
+        }
+    }
+
     /// Reorders rows: the content of `order[i]` moves to the i-th smallest of those row numbers.
     public static func reorderRows(_ url: URL, sheetPath: String, order: [Int], backupFolder: URL?) throws {
         guard order.count > 1 else { return }
@@ -350,6 +358,13 @@ final class SheetXML {
         }
         for number in Set(order) { row(number)?.detach() }
         for r in moved { insertSorted(r) }
+    }
+
+    /// Makes room at `number`: that row and all below it move down by one.
+    func insertRow(_ number: Int) {
+        for r in rows where (r.rowNumber ?? 0) >= number {
+            Self.renumber(r, to: (r.rowNumber ?? 0) + 1)
+        }
     }
 
     func deleteRow(_ number: Int) {

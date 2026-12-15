@@ -154,6 +154,19 @@ final class WorkbookWriterTests: XCTestCase {
         XCTAssertEqual(after.map(\.excelRow), [3, 5])
     }
 
+    func testInsertRowPutsQuestionInBetween() throws {
+        let c = try cards()
+        try WorkbookWriter.insertRow(url, sheetPath: c[1].sheetPath!, at: c[1].excelRow,
+                                     cells: [c[1].questionColumn: "What is inserted?", c[1].answerColumn: "In the middle."],
+                                     backupFolder: nil)
+        let after = try cards()
+        XCTAssertEqual(after.map(\.question), [c[0].question, "What is inserted?"] + c.dropFirst().map(\.question))
+        XCTAssertEqual(after.map { FormattedText.plain($0.answer) }.dropFirst(2), c.dropFirst().map { FormattedText.plain($0.answer) }[...],
+                       "answers moved down with their questions")
+        XCTAssertEqual(after[1].excelRow, c[1].excelRow)
+        XCTAssertEqual(after.last?.excelRow, (c.last?.excelRow ?? 0) + 1)
+    }
+
     func testRefusesWhileExcelHasFileOpen() throws {
         let lock = folder.appendingPathComponent("~$Prep.xlsx")
         try Data().write(to: lock)

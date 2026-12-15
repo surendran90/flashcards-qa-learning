@@ -20,6 +20,9 @@ struct QuestionListView: View {
     @State private var adding = false
     @State private var newQ = ""
     @State private var newA = ""
+    /// Excel row the new question goes in (rows below move down); nil = at the end.
+    @State private var insertRow: Int?
+    @FocusState private var newQFocused: Bool
     @State private var confirmDelete: Card?
     @State private var dropTarget: String?
     @State private var renamingDivider: SectionDivider?
@@ -62,7 +65,7 @@ struct QuestionListView: View {
 
             if expanded {
                 Text(canEdit
-                     ? "Drag ≡ to reorder questions and dividers. Click a question to see or edit its answer; double-click a divider to rename it. Changes save to \(fileName) automatically (backups are kept)."
+                     ? "Drag ≡ to reorder questions and dividers. Right-click any row to insert a question or divider above or below it. Click a question to see or edit its answer; double-click a divider to rename it. Changes save to \(fileName) automatically (backups are kept)."
                      : "\(fileName) is read-only here — only .xlsx workbooks can be edited from the app.")
                     .font(.system(size: 12)).foregroundStyle(Theme.muted)
 
@@ -74,10 +77,14 @@ struct QuestionListView: View {
 
                 LazyVStack(spacing: 6) {
                     ForEach(numbered, id: \.item.id) { entry in
-                        switch entry.item {
-                        case .card(let card): row(number: entry.number, card: card)
-                        case .divider(let divider): dividerRow(divider)
+                        if adding, let insertRow, insertRow == entry.item.excelRow { newQuestionForm }
+                        Group {
+                            switch entry.item {
+                            case .card(let card): row(number: entry.number, card: card)
+                            case .divider(let divider): dividerRow(divider)
+                            }
                         }
+                        .contextMenu { if canEdit { insertMenu(entry.item) } }
                     }
                 }
 
@@ -179,6 +186,8 @@ struct QuestionListView: View {
             if !renaming && canEdit {
                 Menu {
                     Button("Rename") { beginRename(divider) }
+                    insertMenu(item)
+                    Divider()
                     Button("Delete divider", role: .destructive) {
                         if let sheet { Task { await session.save(.deleteDivider(divider, sheet: sheet)) } }
                     }
@@ -216,14 +225,49 @@ struct QuestionListView: View {
         }
     }
 
-    private func addDivider() {
+    /// Adds a divider at `row` (nil = at the end) and starts renaming it.
+    private func addDivider(at row: Int? = nil) {
         guard let sheet else { return }
         Task {
-            if await session.save(.addDivider(sheet: sheet, title: "New section")),
-               let created = session.dividers.filter({ $0.sheet == topic }).max(by: { $0.excelRow < $1.excelRow }) {
-                beginRename(created)
-            }
+            guard await session.save(.addDivider(sheet: sheet, title: "New section", at: row)) else { return }
+            let mine = session.dividers.filter { $0.sheet == topic }
+            let created = row.flatMap { r in mine.first { $0.excelRow == r } } ?? mine.max { $0.excelRow < $1.excelRow }
+            if let created { beginRename(created) }
         }
+    }
+
+    // MARK: Inserting in between
+
+    /// The Excel row just below an item: the next item's row, or nil (= end) for the last one.
+    private func rowBelow(_ item: ListItem) -> Int? {
+        guard let i = items.firstIndex(where: { $0.id == item.id }), i + 1 < items.count else { return nil }
+        return items[i + 1].excelRow
+    }
+
+    @ViewBuilder
+    private func insertMenu(_ item: ListItem) -> some View {
+        Button("Insert question above") { startAdding(at: item.excelRow) }
+        Button("Insert question below") { startAdding(at: rowBelow(item)) }
+        Button("Insert divider above") { addDivider(at: item.excelRow) }
+        Button("Insert divider below") { addDivider(at: rowBelow(item)) }
+    }
+
+    private func startAdding(at row: Int?) {
+        if editingCard != nil { finishEditing() }
+        insertRow = row
+        newQ = ""
+        newA = ""
+        warning = nil
+        adding = true
+        DispatchQueue.main.async { newQFocused = true }
+    }
+
+    private func stopAdding() {
+        adding = false
+        insertRow = nil
+        newQ = ""
+        newA = ""
+        warning = nil
     }
 
     // MARK: Question rows
@@ -263,6 +307,9 @@ struct QuestionListView: View {
                             .buttonStyle(OutlineButtonStyle())
                         Button("🗑 Delete") { confirmDelete = card }
                             .buttonStyle(OutlineButtonStyle())
+                        Menu("＋ Insert") { insertMenu(item) }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
                     }
                     .disabled(!canEdit)
                     .padding(.leading, 54)
@@ -293,13 +340,17 @@ struct QuestionListView: View {
                 .font(Theme.questionFont(topic, size: 13))
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...4)
+                .onSubmit {
+                    saveTask?.cancel()
+                    Task { await saveDraft() }
+                }
             Text("ANSWER").font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(Theme.muted)
             AnswerEditor(text: $draftA, topic: topic)
             if let warning {
                 Text(warning).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.red)
             }
             HStack {
-                Text(saving ? "Saving…" : "Saves automatically as you type.")
+                Text(saving ? "Saving…" : "Saves automatically as you type (Return in the question saves now).")
                     .font(.system(size: 11)).foregroundStyle(Theme.muted)
                 Spacer()
                 Button("Done") { finishEditing() }
@@ -366,49 +417,64 @@ struct QuestionListView: View {
 
     // MARK: Adding
 
+    /// The new-question form, shown at the end or where you chose to insert.
+    private var newQuestionForm: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(insertRow == nil ? "NEW QUESTION" : "NEW QUESTION · INSERTED HERE")
+                .font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(Theme.accent)
+            TextField("Question — press Return to save it", text: $newQ, axis: .vertical)
+                .font(Theme.questionFont(topic, size: 13))
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...4)
+                .focused($newQFocused)
+                .onSubmit { Task { await addQuestion(keepOpen: true) } }
+                .onExitCommand { stopAdding() }
+            AnswerEditor(text: $newA, topic: topic, minHeight: 110)
+            if let warning, editingCard == nil {
+                Text(warning).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.red)
+            }
+            HStack {
+                Button("Cancel") { stopAdding() }
+                    .buttonStyle(OutlineButtonStyle())
+                Text("Return saves and starts the next one; the answer can be added later.")
+                    .font(.system(size: 11)).foregroundStyle(Theme.muted)
+                Spacer()
+                Button("＋ Add to \(topic)") { Task { await addQuestion(keepOpen: false) } }
+                    .buttonStyle(FilledButtonStyle(color: Theme.accent))
+                    .disabled(newQ.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
+                    .keyboardShortcut(.return, modifiers: .command)
+            }
+        }
+        .padding(12)
+        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.accent.opacity(insertRow == nil ? 0 : 0.6), lineWidth: 1.5))
+    }
+
     @ViewBuilder
     private var addSection: some View {
-        if adding {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("NEW QUESTION").font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(Theme.muted)
-                TextField("Question", text: $newQ, axis: .vertical)
-                    .font(Theme.questionFont(topic, size: 13))
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(1...4)
-                AnswerEditor(text: $newA, topic: topic, minHeight: 110)
-                if let warning, editingCard == nil {
-                    Text(warning).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.red)
-                }
-                HStack {
-                    Button("Cancel") { adding = false; newQ = ""; newA = ""; warning = nil }
-                        .buttonStyle(OutlineButtonStyle())
-                    Spacer()
-                    Button("＋ Add to \(topic)") { Task { await addQuestion() } }
-                        .buttonStyle(FilledButtonStyle(color: Theme.accent))
-                        .disabled(newQ.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saving)
-                        .keyboardShortcut(.return, modifiers: .command)
-                }
-            }
-            .padding(12)
-            .background(Theme.bg, in: RoundedRectangle(cornerRadius: 10))
-        } else {
+        if adding && insertRow == nil {
+            newQuestionForm
+        } else if !adding {
             HStack(spacing: 8) {
-                Button("＋ Add question") { adding = true; warning = nil }
+                Button("＋ Add question") { startAdding(at: nil) }
                     .buttonStyle(OutlineButtonStyle())
                 Button("＋ Divider") { addDivider() }
                     .buttonStyle(OutlineButtonStyle())
-                    .help("Add a section divider at the end; drag it where you want it and double-click to rename")
+                    .help("Add a section divider at the end. To put one in between, right-click a row and choose Insert divider.")
             }
             .disabled(!canEdit)
         }
     }
 
-    private func addQuestion() async {
-        guard let sheet else { return }
+    /// Saves the new question. `keepOpen` (Return): clear the form and stay ready for the next
+    /// question right below this one. Otherwise close the form and open the new question.
+    private func addQuestion(keepOpen: Bool) async {
+        guard let sheet, !saving else { return }
         let q = newQ.trimmingCharacters(in: .whitespacesAndNewlines)
         let a = FormattedText.trimmed(newA)
+        guard !q.isEmpty else { return }
         guard SectionDivider.title(of: q) == nil else {
-            warning = "Questions can't start with ## (that marks a divider). Use ＋ Divider instead."
+            warning = "Questions can't start with ## (that marks a divider). Use Insert divider instead."
             return
         }
         guard !session.isDuplicate(q) else {
@@ -416,13 +482,17 @@ struct QuestionListView: View {
             return
         }
         saving = true
-        let ok = await session.save(.add(sheet: sheet, question: q, answer: a))
+        let ok = await session.save(.add(sheet: sheet, question: q, answer: a, at: insertRow))
         saving = false
-        if ok {
-            adding = false
+        guard ok else { return }
+        if keepOpen {
             newQ = ""
             newA = ""
             warning = nil
+            if let r = insertRow { insertRow = r + 1 } // next one goes below the one just added
+            newQFocused = true
+        } else {
+            stopAdding()
             let key = CardKey.make(q)
             openID = session.cards.first { $0.key == key }?.id
         }
