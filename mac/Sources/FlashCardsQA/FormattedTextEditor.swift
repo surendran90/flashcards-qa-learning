@@ -18,15 +18,6 @@ extension FormattedText {
     }
 }
 
-/// Answer text with its bold runs shown in bold.
-struct FormattedAnswer: View {
-    let text: String
-
-    var body: some View {
-        Text(FormattedText.attributed(text))
-    }
-}
-
 // MARK: - Editor
 
 /// Lets the formatting toolbar act on the text view's current selection.
@@ -63,6 +54,14 @@ final class FormattedEditorController: ObservableObject {
     private func isBold(_ f: NSFont) -> Bool { f.fontDescriptor.symbolicTraits.contains(.bold) }
     private func bold(_ f: NSFont) -> NSFont { NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask) }
     private func unbold(_ f: NSFont) -> NSFont { NSFontManager.shared.convert(f, toNotHaveTrait: .boldFontMask) }
+
+    // MARK: Pictures
+
+    func insertPictures(_ markers: [String]) {
+        guard !markers.isEmpty, let tv = textView as? AnswerTextView else { return }
+        tv.window?.makeFirstResponder(tv)
+        tv.insertMarkers(markers)
+    }
 
     // MARK: Lists
 
@@ -129,14 +128,27 @@ struct FormattedTextEditor: NSViewRepresentable {
     @Binding var text: String
     var font: NSFont
     @ObservedObject var controller: FormattedEditorController
+    var storeImageFile: ((URL) -> String?)?
+    var storeImageObject: ((NSImage) -> String?)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        guard let tv = scroll.documentView as? NSTextView else { return scroll }
+        scroll.borderType = .noBorder
+        let tv = AnswerTextView(frame: .zero)
+        tv.minSize = .zero
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        scroll.documentView = tv
+        tv.storeImageFile = storeImageFile
+        tv.storeImageObject = storeImageObject
         tv.delegate = context.coordinator
         tv.isRichText = true
         tv.allowsUndo = true
@@ -158,6 +170,8 @@ struct FormattedTextEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let tv = scroll.documentView as? NSTextView else { return }
+        (tv as? AnswerTextView)?.storeImageFile = storeImageFile
+        (tv as? AnswerTextView)?.storeImageObject = storeImageObject
         controller.textView = tv
         controller.baseFont = font
         if text != context.coordinator.lastText {
@@ -200,9 +214,10 @@ struct FormattedTextEditor: NSViewRepresentable {
     }
 }
 
-/// Bold / bullet list / numbered list buttons for a `FormattedTextEditor`.
+/// Bold / bullet list / numbered list / picture buttons for a `FormattedTextEditor`.
 struct FormattingToolbar: View {
     @ObservedObject var controller: FormattedEditorController
+    var addPicture: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 4) {
@@ -210,6 +225,9 @@ struct FormattingToolbar: View {
                 .keyboardShortcut("b", modifiers: .command)
             button("list.bullet", "Bulleted list") { controller.toggleBullets() }
             button("list.number", "Numbered list") { controller.toggleNumbers() }
+            if let addPicture {
+                button("photo", "Add a picture (you can also paste ⌘V or drop one into the answer)", action: addPicture)
+            }
         }
     }
 
@@ -229,6 +247,7 @@ struct FormattingToolbar: View {
 
 /// Editor + toolbar used for answers everywhere.
 struct AnswerEditor: View {
+    @Environment(StudySession.self) private var session
     @Binding var text: String
     let topic: String
     var minHeight: CGFloat = 140
@@ -240,8 +259,12 @@ struct AnswerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            FormattingToolbar(controller: controller)
-            FormattedTextEditor(text: $text, font: nsFont, controller: controller)
+            FormattingToolbar(controller: controller) {
+                controller.insertPictures(chooseImageFiles().compactMap { session.storeImage(file: $0) })
+            }
+            FormattedTextEditor(text: $text, font: nsFont, controller: controller,
+                                storeImageFile: { session.storeImage(file: $0) },
+                                storeImageObject: { session.storeImage(image: $0) })
                 .frame(minHeight: minHeight)
                 .padding(4)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))

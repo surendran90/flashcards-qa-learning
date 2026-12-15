@@ -143,3 +143,25 @@ final class StudyNotesTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(ProgressData.self, from: Data("{}".utf8)).studyNotes)
     }
 }
+
+final class AnswerImagesTests: XCTestCase {
+    func testSegments() {
+        let s = "Pins:\n" + AnswerImages.marker(for: "gpio.png") + "\nThen the code.\n[[image:b.jpg]]"
+        XCTAssertEqual(AnswerImages.segments(s), [.text("Pins:"), .image("gpio.png"), .text("Then the code."), .image("b.jpg")])
+        XCTAssertEqual(AnswerImages.names(in: s), ["gpio.png", "b.jpg"])
+    }
+
+    func testPlainTextAndUnsafeNames() {
+        XCTAssertEqual(AnswerImages.segments("Just text"), [.text("Just text")])
+        XCTAssertEqual(AnswerImages.segments(""), [])
+        XCTAssertEqual(AnswerImages.segments("x [[image:../etc/p.png]] y"), [.text("x "), .text("[[image:../etc/p.png]]"), .text(" y")])
+        XCTAssertEqual(AnswerImages.segments("open [[image:a.png"), [.text("open [[image:a.png")])
+    }
+
+    func testNewName() {
+        let n = AnswerImages.newName(ext: "JPG")
+        XCTAssertTrue(n.hasSuffix(".jpg"))
+        XCTAssertTrue(AnswerImages.isSafeName(n))
+        XCTAssertNotEqual(n, AnswerImages.newName(ext: "jpg"))
+    }
+}

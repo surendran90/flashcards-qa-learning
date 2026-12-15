@@ -22,7 +22,7 @@ There are two ways to use it:
 | **Study plan**: today's FSRS revision first, then your own day-by-day task list (paste a written plan) | ✅ | — |
 | **Morning reminder**: cards to revise today + your first tasks | ✅ | — |
 | **Card timer**: starts on each card; 5/10/15/20/30 min (20 for C Programs and Module Knowledge by default); time logged | ✅ | — |
-| **Edit questions**: add, edit (with bold, bullets, numbering), reorder, delete, section dividers, new categories; saved straight to Excel with backups | ✅ | — |
+| **Edit questions**: add, edit (with bold, bullets, numbering, pictures), reorder, delete, section dividers, new categories; saved straight to Excel with backups | ✅ | — |
 | Code font for C Programs, light and dark mode, keyboard shortcuts | ✅ | — |
 | Runs without Terminal or a browser | ✅ | — |
 
@@ -214,6 +214,9 @@ Select a category, then expand **Questions (N)** below Study / Start Practice. I
 
 - **Reorder:** drag ≡ onto another row. The rows move in Excel, together with any extra columns.
 - **View and edit:** select a question to see its answer, then **✏️ Edit**. The answer editor has **Bold** (⌘B), **bulleted list** and **numbered list** buttons. It saves automatically about 1.5 seconds after you stop typing.
+- **Pictures in answers:** select the 🖼 button in the answer editor, paste a picture (⌘V, for example a screenshot), or drop image files into the answer. A picture appears where the cursor is, shown in Study, Practice and the question list. Click it to open it full size.
+  - **Where it's stored:** each picture is copied into a **FlashCardsQA images** folder next to your workbook, so it syncs with OneDrive. The answer cell in Excel holds a marker such as `[[image:3f9c2a1b.png]]`.
+  - **Moving or removing:** to move a picture, cut and paste its marker line. To remove it, delete the line; the file stays in the folder.
 - **Add:** **＋ Add question** adds a row at the end of that category's sheet. Type the question and press **Return** to save it: the form stays open for the next one, and you can add the answer later. **＋ Add to …** (⌘Return) saves the question with its answer and closes the form.
 - **Insert in between:** right-click any question or divider (or use **＋ Insert** on an open question, or a divider's ⋯ menu) and choose **Insert question above/below** or **Insert divider above/below**. The rows below move down in the sheet. When you insert questions this way, each Return saves one and the next goes right below it.
 - **Delete:** **🗑 Delete** asks for confirmation, then removes the row with no gap left behind.
